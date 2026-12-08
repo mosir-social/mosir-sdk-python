@@ -125,6 +125,7 @@ fragment PostReferenceFields on Post {
   id
   authorID
   content
+  isAIContent
   createdAt
   parentPostId
   commentCount
@@ -136,6 +137,7 @@ fragment PostCollectionReferenceFields on PostCollection {
   coverMediaID
   createdAt
   description
+  defaultSortingMethod
   followLevel
   postCount
   title
@@ -192,6 +194,33 @@ fragment ProfileFields on Profile {
   profileEmoji
   profileMediaId
   viewerId
+  external {
+    edges {
+      type
+      edge {
+        id
+        provider
+        handle
+        detail {
+          __typename
+          ... on ProfileExternalLinkTwitchDetail {
+            id
+            provider
+            handle
+            displayName
+            streamStatus {
+              accountID
+              twitchUserID
+              isLive
+              title
+              gameName
+              startedAt
+            }
+          }
+        }
+      }
+    }
+  }
   blockingStatus {
     ...BlockStatusInfoFields
   }
@@ -216,6 +245,7 @@ fragment PostCollectionFields on PostCollection {
   coverMediaID
   createdAt
   description
+  defaultSortingMethod
   followLevel
   postCount
   title
@@ -246,6 +276,7 @@ fragment PostCollectionSearchPageFields on PostCollectionSearchPage {
 
 fragment MonoPostDraftFields on MonoPostDraft {
   content
+  isAIContent
   attachmentIds {
     ...AttachmentIDFields
   }
@@ -275,6 +306,7 @@ fragment PostFields on Post {
   id
   authorID
   content
+  isAIContent
   createdAt
   parentPostId
   commentCount
@@ -305,6 +337,9 @@ fragment PostFields on Post {
 
 fragment FeedPostEdgeFields on FeedPostEdge {
   id
+  repostedBy {
+    ...ProfileReferenceFields
+  }
   post {
     ...PostFields
   }
@@ -454,6 +489,12 @@ query GetBlockedAccounts($cursor: String, $limit: Int) {
 query GetCurrentAccount {
   getCurrentAccount {
     ...AccountFields
+  }
+}
+
+query GetCurrentProfile {
+  getCurrentProfile {
+    ...ProfileFields
   }
 }
 
@@ -637,6 +678,65 @@ query ListProfileTags($cursor: String, $limit: Int) {
   listProfileTags(cursor: $cursor, limit: $limit) {
     ...ProfileTagConnectionFields
   }
+}
+
+# @genqlient(for: "PostSearchFilterInput.authorID", omitempty: true)
+# @genqlient(for: "PostSearchFilterInput.createdAfter", pointer: true, omitempty: true)
+# @genqlient(for: "PostSearchFilterInput.createdBefore", pointer: true, omitempty: true)
+# @genqlient(for: "PostSearchFilterInput.postCollectionIDs", omitempty: true)
+# @genqlient(for: "PostSearchFilterInput.type", omitempty: true)
+query SearchPosts(
+  # @genqlient(pointer: true, omitempty: true)
+  $cursor: String
+  # @genqlient(pointer: true, omitempty: true)
+  $filter: PostSearchFilterInput
+  # @genqlient(pointer: true, omitempty: true)
+  $limit: Int = 20
+  $query: String!
+) {
+  searchPosts(cursor: $cursor, filter: $filter, limit: $limit, query: $query) {
+    posts {
+      post {
+        ...PostFields
+      }
+      relevanceScore
+    }
+    pageInfo {
+      ...PageInfoFields
+    }
+  }
+}
+
+query SearchProfiles(
+  # @genqlient(pointer: true, omitempty: true)
+  $cursor: String
+  # @genqlient(pointer: true, omitempty: true)
+  $filter: ProfileSearchFilterInput
+  # @genqlient(pointer: true, omitempty: true)
+  $limit: Int = 20
+  $query: String!
+) {
+  searchProfiles(cursor: $cursor, filter: $filter, limit: $limit, query: $query) {
+    profiles {
+      profile {
+        ...ProfileFields
+      }
+      relevanceScore
+    }
+    pageInfo {
+      ...PageInfoFields
+    }
+  }
+}
+
+query SearchProfileTags($query: String!, $limit: Int, $cursor: String) {
+  searchProfileTags(query: $query, limit: $limit, cursor: $cursor) {
+    ...ProfileTagConnectionFields
+  }
+}
+
+subscription MediaUpdated($mediaId: ID!) {
+  mediaUpdated(mediaId: $mediaId)
 }
 
 subscription NotificationReceived {

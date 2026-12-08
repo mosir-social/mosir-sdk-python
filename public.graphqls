@@ -73,6 +73,9 @@ type FeedPostConnection {
 type FeedPostEdge {
   id: ID!
   post: Post!
+
+  """Account whose repost surfaced this feed item, if any."""
+  repostedBy: Profile
 }
 
 enum FollowLevel {
@@ -116,7 +119,6 @@ enum MediaFileProfile {
 }
 
 type MediaMetadata {
-  account: Account!
   accountID: ID!
   aspectRatio: AspectRatio
   blurHash: String
@@ -143,6 +145,7 @@ type MonoPostDraft {
   attachmentIds: [AttachmentID!]!
   attachments: [Attachment!]
   content: String!
+  isAIContent: Boolean!
   postCollectionIds: [ID!]!
   postCollections: [PostCollection!]!
   postOptions: PostOptions
@@ -151,6 +154,7 @@ type MonoPostDraft {
 enum NativeReactionType {
   BOOKMARK
   LIKE
+  REPOST
 }
 
 type Notification {
@@ -210,6 +214,7 @@ type Post {
   content: String!
   createdAt: DateTime!
   id: ID!
+  isAIContent: Boolean!
   leafAncestorIds: [ID!]!
   leafAncestorPosts: [Post!]!
   parentPost: Post
@@ -229,11 +234,12 @@ type PostCollection {
   coverMedia: MediaMetadata
   coverMediaID: ID
   createdAt: DateTime!
+  defaultSortingMethod: PostCollectionPostOrder!
   description: String!
   followLevel: FollowLevel!
   id: ID!
   postCount: Int!
-  posts(cursor: String, limit: Int, order: PostCollectionPostOrder = LATEST): PostConnection!
+  posts(cursor: String, limit: Int, order: PostCollectionPostOrder): PostConnection!
   postsCenteredAt(centerPostID: ID!, limitPerSide: Int = 3): PostConnection!
   title: String!
   updatedAt: DateTime!
@@ -332,9 +338,36 @@ type PostReactionsConnection {
   viewerId: ID
 }
 
+input PostSearchFilterInput {
+  authorID: ID
+
+  """
+  Date-only lower bound in RFC3339; the time portion is ignored, and the date itself is included.
+  """
+  createdAfter: DateTime
+
+  """
+  Date-only upper bound in RFC3339; the time portion is ignored, and the date itself is included.
+  """
+  createdBefore: DateTime
+  postCollectionIDs: [ID!]
+  type: PostType
+}
+
+type PostSearchPage {
+  pageInfo: PageInfo!
+  posts: [PostSearchResult!]!
+}
+
+type PostSearchResult {
+  post: Post!
+  relevanceScore: Float
+}
+
 enum PostType {
   POST
   REPLY
+  REPOST
 }
 
 type PostVisibility {
@@ -421,6 +454,21 @@ type ProfileFollowStatus {
   isFollowing: Boolean!
 }
 
+input ProfileSearchFilterInput {
+  followedByIDs: [ID!]
+  followingIDs: [ID!]
+}
+
+type ProfileSearchPage {
+  pageInfo: PageInfo!
+  profiles: [ProfileSearchResult!]!
+}
+
+type ProfileSearchResult {
+  profile: Profile!
+  relevanceScore: Float
+}
+
 type ProfileTag {
   Author: Profile!
   AuthorID: ID!
@@ -449,6 +497,9 @@ type Query {
   """Get the current account."""
   getCurrentAccount: Account!
 
+  """Get the current account's profile."""
+  getCurrentProfile: Profile!
+
   """Get discussion-focused feed posts for the current user."""
   getDiscussions(cursor: String, limit: Int = 20): FeedPostConnection!
 
@@ -464,7 +515,7 @@ type Query {
   """Get the profiles followed by the specified account."""
   getFollowingAccounts(accountId: ID!, cursor: String, limit: Int): ProfileConnection!
 
-  """Get posts from accounts followed by the current user."""
+  """Get posts and reposts from accounts followed by the current user."""
   getFollowingPosts(cursor: String, limit: Int = 20): FeedPostConnection!
 
   """
@@ -560,9 +611,9 @@ type Query {
   getUnreadNotificationCount: Int!
 
   """
-  Get posts created by a specific account with pagination and post type filtering.
+  Get posts from a specific account with pagination and post type filtering.
   
-  - `postType`: `POST` returns top-level posts, while `REPLY` returns replies.
+  - `postType`: `POST` returns top-level posts, `REPLY` returns replies, and `REPOST` returns reposted posts in repost order.
   """
   getUserPosts(accountId: ID!, cursor: String, limit: Int = 20, postType: PostType = POST): PostConnection!
 
@@ -574,6 +625,19 @@ type Query {
 
   """Search post collections by name."""
   searchPostCollections(cursor: String, filter: PostCollectionSearchFilterInput, limit: Int, query: String!): PostCollectionSearchPage!
+
+  """
+  Search posts by a text query with pagination. `REPOST` returns an empty result.
+  """
+  searchPosts(cursor: String, filter: PostSearchFilterInput, limit: Int = 20, query: String!): PostSearchPage!
+
+  """
+  Search the current user's profile tags by name. Blank queries are rejected.
+  """
+  searchProfileTags(cursor: String, limit: Int, query: String!): ProfileTagConnection!
+
+  """Search profiles by a text query with pagination."""
+  searchProfiles(cursor: String, filter: ProfileSearchFilterInput, limit: Int = 20, query: String!): ProfileSearchPage!
 }
 
 type ReactionDetailRecord {
@@ -607,13 +671,18 @@ enum Status {
 }
 
 type Subscription {
+  """
+  Stream the current processing status of an owned upload. Completes after READY or FAILED.
+  """
+  mediaUpdated(mediaId: ID!): MediaStatus!
+
   """Subscribe to real-time notifications for the authenticated user."""
   notificationReceived: Notification!
 
   """
-  Subscribe to posts created by a specific author.
+  Subscribe to posts created or reposted by a specific profile.
   
-  - `postType`: `POST` only streams top-level posts, `REPLY` only streams replies, and omitting it streams both.
+  - `postType`: `POST` streams top-level posts, `REPLY` streams replies, and `REPOST` streams reposted posts. Omitting it streams top-level posts and replies.
   """
   postCreatedByAuthor(authorId: ID!, postType: PostType): Post!
 
